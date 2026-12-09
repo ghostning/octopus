@@ -213,14 +213,21 @@ func migrateChannelModels(db *gorm.DB) error {
 
 // migrateLegacyChannelStats 将旧渠道统计原值迁移到 channels 的内嵌统计字段。
 func migrateLegacyChannelStats(db *gorm.DB) error {
-	for _, field := range []string{"InputToken", "OutputToken", "InputCost", "OutputCost", "WaitTime", "RequestSuccess", "RequestFailed"} {
-		if db.Migrator().HasColumn(&channelsTable{}, field) {
-			continue
-		}
-		if err := db.Migrator().AddColumn(&channelsTable{}, field); err != nil {
-			return fmt.Errorf("failed to add channels stats column %s: %w", field, err)
+	for _, columnDef := range []struct{ name, ddl string }{
+		{"input_token", "BIGINT"},
+		{"output_token", "BIGINT"},
+		{"input_cost", "REAL"},
+		{"output_cost", "REAL"},
+		{"wait_time", "BIGINT"},
+		{"request_success", "BIGINT"},
+		{"request_failed", "BIGINT"},
+	} {
+		sql := fmt.Sprintf("ALTER TABLE channels ADD COLUMN IF NOT EXISTS %s %s", columnDef.name, columnDef.ddl)
+		if err := db.Exec(sql).Error; err != nil {
+			return fmt.Errorf("failed to add channels stats column %s: %w", columnDef.name, err)
 		}
 	}
+    // ... 后面的代码保持不变
 	if !db.Migrator().HasTable("stats_channels") {
 		return nil
 	}
